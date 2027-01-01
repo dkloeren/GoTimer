@@ -1,7 +1,7 @@
 'use strict';
 // Gemeinsamer Kern der Go-Apps. Quelle: ActivityPWAs/_core, je App eine Kopie (_core/sync.sh).
 const FORMAT = 'gosuite', FORMAT_VERSION = 1;
-const ALL_APPS = ['GoTrip', 'GoClimb', 'GoFit', 'GoTimer', 'GoPick', 'GoPlay'];
+const ALL_APPS = ['GoTrip', 'GoClimb', 'GoFit', 'GoTimer', 'GoPick', 'GoPlay', 'GoJournal'];
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const day = d => new Date(d).toLocaleDateString('sv');
@@ -97,7 +97,10 @@ const Go = {
         if (firstOfWeek) weeks.add(w);
         return i < 7 || firstOfWeek;
       });
-      put(key('snapshots'), snaps);
+      // Bei vollem Speicher lieber ältere Sicherungen verwerfen als das Speichern zu stören.
+      while (snaps.length) {
+        try { localStorage.setItem(K + key('snapshots'), JSON.stringify(snaps)); return; } catch { snaps.pop(); }
+      }
     }
     const backupDue = () => {
       const changed = get(key('changedAt'), 0), exported = get(key('exportedAt'), 0);
@@ -175,6 +178,7 @@ const Go = {
               snapshot(true); Go.db = { ...cfg.empty(), ...structuredClone(s.data) }; put(key('data'), Go.db); put(key('changedAt'), Date.now()); Go.open = null; render();
             });
           }))),
+        cfg.settings?.(),
         h2('Testen'),
         btn(testMode ? 'Testmodus beenden' : 'Testmodus starten (mit Testdaten)', () => {
           testMode = !testMode; put('testmode', testMode); Go.open = null; load(); cfg.onModeChange?.(); render();

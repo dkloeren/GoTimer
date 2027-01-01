@@ -1,5 +1,8 @@
 # Changelog GoTimer
 
+## 0.3.0 (2027-01-01)
+- Sätze auf einem Bildschirm: ein Tipp pro Satz, vorausgefüllte Anzahl, Spracheingabe speichert direkt, Pause automatisch (abschaltbar) oder von Hand, Rückgängig
+
 ## 0.2.1 (2027-01-01)
 - Countdown-Töne in den letzten 3 Sekunden von Intervall und Pause
 

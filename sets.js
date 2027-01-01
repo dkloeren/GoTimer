@@ -32,7 +32,7 @@ function listen(status, onText) {
   status.textContent = 'Ich höre zu …';
   try { r.start(); } catch { fail(); }
 }
-const micButton = (label, status, onText) => btn(label, () => listen(status, onText));
+const micButton = (label, status, onText, cls = '') => btn(label, () => listen(status, onText), cls);
 
 const current = () => state('setsession', null);
 const store = s => put('setsession', s);
@@ -40,6 +40,7 @@ const update = s => { store(s); recognition?.abort(); recognition = null; keepAw
 const steps = unit => unit ? Array.from({ length: unit.rounds }, () => unit.steps).flat() : [];
 const pauseLabel = sec => sec % 60 ? `${sec} s` : `${sec / 60} min`;
 const stepLabel = s => s.type === 'pause' ? `Pause ${pauseLabel(s.sec)}` : s.name;
+const autoPause = () => Go.get('autoPause', true);
 
 // „Klimmzüge 8/7 · Pushups 20/18“
 function summary(sets = []) {
@@ -54,65 +55,158 @@ const parseSteps = text => text.split('\n').map(l => l.trim()).filter(Boolean).m
   return p ? { type: 'pause', sec: (Number(p[1]) || (p[2] ? 2 : 120)) * (p[2] && p[1] ? 60 : 1) } : { type: 'ex', name: line };
 });
 
+// Nächster Übungsschritt einer Einheit ab Position pos
+const unitNext = (unit, pos) => steps(unit).slice(pos).find(x => x.type === 'ex')?.name;
+
+// Freie Session: die Übung, die beim letzten Mal auf diese folgte; sonst wieder die erste
+function rotation(sets, exercise) {
+  for (let i = sets.length - 2; i >= 0; i--) if (sets[i].exercise === exercise) return sets[i + 1].exercise;
+  return sets[0].exercise === exercise ? exercise : sets[0].exercise;
+}
+
+const defaultReps = (s, exercise) => {
+  const all = [...Go.db.sessions.flatMap(x => x.sets || []), ...s.sets];
+  return all.reverse().find(x => x.exercise === exercise)?.reps ?? 10;
+};
+
 function begin(unit) {
   unlockAudio();
-  update({ started: Date.now(), unit, pos: 0, mode: 'choose', sets: [], comment: '' });
+  const exercise = unit ? unitNext(unit, 0) : Go.get('lastExercise', Go.db.exercises[0] || 'Klimmzüge');
+  update({ started: Date.now(), unit, pos: 0, sets: [], comment: '', exercise });
 }
-const startPause = (s, sec) => { unlockAudio(); const next = steps(s.unit)[s.pos]; update({ ...s, pos: next?.type === 'pause' ? s.pos + 1 : s.pos, mode: 'pause', pauseEnd: Date.now() + sec * 1000 }); };
-const startSet = (s, exercise) => { unlockAudio(); update({ ...s, mode: 'set', exercise }); };
 
-function finish(s) {
-  const done = () => {
+function startPause(s, sec) {
+  unlockAudio();
+  window.speechSynthesis?.speak(new SpeechSynthesisUtterance('')); // Ansage im Klick freischalten (iOS)
+  const last = s.sets.at(-1);
+  if (last) last.rest = sec; // merkt sich den Rhythmus für die nächste Runde
+  s.pauseEnd = Date.now() + sec * 1000;
+  s.pending = null;
+}
+
+function saveSet(reps) {
+  const s = current();
+  const set = { id: uid(), exercise: s.exercise, reps: Math.max(0, reps), pos: s.pos };
+  const before = [...s.sets].reverse().find(x => x.exercise === s.exercise);
+  s.sets.push(set);
+  s.reps = null; s.pauseEnd = null; s.pending = null;
+  Go.put('lastExercise', s.exercise);
+  if (s.unit) {
+    const all = steps(s.unit);
+    const at = all.findIndex((x, i) => i >= s.pos && x.type === 'ex');
+    if (at >= 0 && all[at].name === s.exercise) {
+      s.pos = at + 1;
+      let sec = 0;
+      while (all[s.pos]?.type === 'pause') sec += all[s.pos++].sec;
+      if (sec && unitNext(s.unit, s.pos)) autoPause() ? startPause(s, sec) : s.pending = sec;
+    }
+    s.exercise = unitNext(s.unit, s.pos) || s.exercise;
+  } else {
+    if (before?.rest && autoPause()) startPause(s, before.rest);
+    else if (before?.rest) s.pending = before.rest;
+    s.exercise = rotation(s.sets, s.exercise);
+  }
+  update(s);
+}
+
+function undo() {
+  const s = current(), last = s.sets.pop();
+  if (!last) return;
+  update({ ...s, exercise: last.exercise, reps: last.reps, pos: last.pos ?? s.pos, pauseEnd: null, pending: null });
+}
+
+function pickExercise() {
+  const d = el('dialog', { onclose: () => d.remove() });
+  const pick = name => {
+    d.close();
+    if (!Go.db.exercises.includes(name)) { Go.db.exercises.push(name); Go.save(); }
+    update({ ...current(), exercise: name, reps: null });
+  };
+  d.append(el('p', {}, 'Übung wählen'), el('div', { className: 'form' },
+    Go.db.exercises.map(name => btn(name, () => pick(name))),
+    adder('Andere Übung', pick),
+    btn('Abbrechen', () => d.close())));
+  document.body.append(d); d.showModal();
+}
+
+function finish() {
+  ask('Session beenden und speichern?', () => {
+    const s = current();
     if (s.sets.length || s.comment) {
       Go.db.sessions.push({ id: uid(), date: day(s.started), at: s.started, seconds: Math.round((Date.now() - s.started) / 1000),
-        sport: Go.get('sport', SPORTS[0]), note: [summary(s.sets), s.comment.trim()].filter(Boolean).join(' – '), sets: s.sets, comment: s.comment.trim() });
+        sport: Go.get('sport', SPORTS[0]), note: [summary(s.sets), s.comment.trim()].filter(Boolean).join(' – '),
+        sets: s.sets.map(({ id, exercise, reps }) => ({ id, exercise, reps })), comment: s.comment.trim() });
       Go.save();
     }
     store(null); keepAwake(); Go.go('log');
-  };
-  ask('Session beenden und speichern?', done);
+  });
 }
 
 function comments(s) {
   const status = el('div', { className: 'dim' });
-  const area = el('textarea', { value: s.comment, placeholder: 'Kommentar zur Session …', 'aria-label': 'Kommentar', rows: 3,
-    oninput: () => { s.comment = area.value; store(s); } });
+  const area = el('textarea', { value: s.comment, placeholder: 'Kommentar zur Session …', 'aria-label': 'Kommentar', rows: 2,
+    oninput: () => { s.comment = area.value; store({ ...current(), comment: area.value }); } });
   return [
-    h2('Kommentar'), area,
-    micButton('🎤 Kommentar sprechen', status, text => { s.comment = [s.comment, text].filter(Boolean).join(' '); area.value = s.comment; store(s); }),
+    area,
+    micButton('🎤 Kommentar sprechen', status, text => {
+      area.value = [area.value, text].filter(Boolean).join(' ');
+      store({ ...current(), comment: area.value });
+    }),
     status,
   ];
 }
 
-function countView(s) {
-  const last = [...s.sets].reverse().find(x => x.exercise === s.exercise);
-  const field = el('input', { className: 'count', inputMode: 'numeric', value: String(last?.reps ?? 10), 'aria-label': 'Wiederholungen', onfocus: () => field.select() });
+const pauseLeft = s => clock(Math.max(0, Math.ceil((s.pauseEnd - Date.now()) / 1000)) * 1000);
+
+function pauseBar(s) {
+  if (s.pauseEnd) return el('div', { className: 'pausebar on' },
+    el('b', { id: 'setpause' }, pauseLeft(s)),
+    btn('+30 s', () => update({ ...current(), pauseEnd: current().pauseEnd + 30000 }), 'grow'),
+    btn('Pause beenden', () => update({ ...current(), pauseEnd: null }), 'grow'));
+  const options = [60, 120, 180];
+  if (s.pending && !options.includes(s.pending)) options.push(s.pending);
+  return el('div', { className: 'pausebar' }, el('span', { className: 'dim' }, 'Pause'),
+    options.map(sec => btn(pauseLabel(sec), () => { const x = current(); startPause(x, sec); update(x); }, 'grow' + (sec === s.pending ? ' primary' : ''))));
+}
+
+function trainingView(s) {
+  const done = s.unit && !unitNext(s.unit, s.pos);
+  const reps = s.reps ?? defaultReps(s, s.exercise);
+  const number = el('input', { className: 'count', inputMode: 'numeric', value: String(reps), 'aria-label': 'Wiederholungen', onfocus: () => number.select(),
+    oninput: () => { if (number.value !== '') store({ ...current(), reps: parseInt(number.value) || 0 }); } });
+  const change = n => { number.value = String(Math.max(0, (parseInt(number.value) || 0) + n)); store({ ...current(), reps: Number(number.value) }); };
+  const value = () => parseInt(number.value) || 0;
   const status = el('div', { className: 'dim' });
-  const change = n => { field.value = String(Math.max(0, (parseInt(field.value) || 0) + n)); };
-  const save = () => {
-    const next = steps(s.unit)[s.pos];
-    const hit = next?.type === 'ex' && next.name === s.exercise;
-    update({ ...s, mode: 'choose', pos: hit ? s.pos + 1 : s.pos, sets: [...s.sets, { id: uid(), exercise: s.exercise, reps: Math.max(0, parseInt(field.value) || 0) }] });
-  };
+  const after = s.unit ? unitNext(s.unit, s.pos + steps(s.unit).slice(s.pos).findIndex(x => x.type === 'ex') + 1) : null;
+  const auto = el('input', { type: 'checkbox', className: 'check', checked: autoPause(), onchange: () => { Go.put('autoPause', auto.checked); Go.render(); } });
   return [
-    h1(s.exercise),
-    dim('Wie viele Wiederholungen?'),
-    el('form', { className: 'form', onsubmit: e => { e.preventDefault(); save(); } },
-      row(btn('−', () => change(-1), 'step'), el('div', { className: 'grow' }, field), btn('+', () => change(1), 'step')),
-      micButton('🎤 Anzahl ansagen', status, text => {
-        const n = spokenNumber(text);
-        if (n === undefined) status.textContent = `Keine Zahl erkannt: „${text}“`;
-        else field.value = String(n);
-      }),
-      status,
-      el('button', { className: 'btn primary' }, 'Speichern')),
-    btn('Abbrechen', () => update({ ...s, mode: 'choose' })),
+    pauseBar(s),
+    row(btn(`${s.exercise} ▾`, pickExercise, 'grow exercise'), el('span', { className: 'dim' }, `Satz ${s.sets.filter(x => x.exercise === s.exercise).length + 1}`)),
+    done ? dim('Einheit geschafft. Du kannst weitere Sätze eintragen oder beenden.') : after ? dim('Danach: ' + after) : null,
+    row(btn('−', () => change(-1), 'step'), el('div', { className: 'grow' }, number), btn('+', () => change(1), 'step')),
+    btn('✓ Satz fertig', () => saveSet(value()), 'primary huge'),
+    row(micButton('🎤 Zahl sagen', status, text => {
+      const n = spokenNumber(text);
+      if (n === undefined) status.textContent = `Keine Zahl erkannt: „${text}“`;
+      else saveSet(n);
+    }, 'grow'), s.sets.length ? btn('↶ Rückgängig', undo, 'grow') : null),
+    status,
+    el('label', { className: 'card' }, auto, el('div', { className: 'grow' }, el('div', {}, 'Pause automatisch'),
+      dim(s.unit ? 'Startet die Pausen der Einheit von selbst.' : 'Wiederholt deine Pausen aus der letzten Runde.'))),
+    s.sets.length ? dim(summary(s.sets)) : null,
+    comments(s),
+    btn('Session beenden', finish),
+    btn('Session verwerfen', () => ask('Alle Sätze dieser Session verwerfen?', () => update(null)), 'danger'),
   ];
 }
 
 function setsView() {
   const s = current();
-  if (!s) return [
+  if (s) {
+    s.exercise ||= Go.db.exercises[0] || 'Klimmzüge'; // Session aus 0.2.x
+    return trainingView(s);
+  }
+  return [
     h1('Sätze'),
     sportPicker(),
     btn('▶ Freie Session starten', () => begin(null), 'primary'),
@@ -130,52 +224,23 @@ function setsView() {
       Go.db.units.push({ id: uid(), name: v.name, steps: list, rounds: Math.min(20, Math.max(1, parseInt(v.rounds) || 1)) }); Go.save(); Go.render();
     })),
   ];
-  if (s.mode === 'count') return countView(s);
-  if (s.mode === 'set') return [
-    h1(s.exercise),
-    el('button', { className: 'stage work', onclick: () => {
-      update({ ...s, mode: 'count' });
-      document.querySelector('input.count')?.focus(); // noch im Klick, damit iOS das Nummernfeld öffnet
-    } }, el('div', { className: 'word' }, 'Fertig'), dim('Tippen, wenn der Satz geschafft ist')),
-    btn('Abbrechen', () => update({ ...s, mode: 'choose' })),
-  ];
-  const all = steps(s.unit), next = all[s.pos];
-  if (s.mode === 'pause') return [
-    h1('Pause'),
-    el('div', { className: 'stage rest' }, el('div', { className: 'clock', id: 'setpause' }, clock(Math.max(0, Math.ceil((s.pauseEnd - Date.now()) / 1000)) * 1000))),
-    next ? dim('Danach: ' + stepLabel(next)) : null,
-    row(btn('+30 s', () => update({ ...s, pauseEnd: s.pauseEnd + 30000 }), 'grow'), btn('Weiter', () => update({ ...s, mode: 'choose' }), 'primary grow')),
-    comments(s),
-  ];
-  return [
-    h1(s.unit ? s.unit.name : 'Freie Session'),
-    next ? btn(`▶ Nächster Schritt: ${stepLabel(next)}`, () => next.type === 'pause' ? startPause(s, next.sec) : startSet(s, next.name), 'primary')
-      : s.unit ? dim('Alle Schritte der Einheit erledigt.') : null,
-    h2('Übung'),
-    el('div', { className: 'cols' }, Go.db.exercises.map(name => btn(name, () => startSet(s, name)))),
-    adder('Andere Übung', name => {
-      if (!Go.db.exercises.includes(name)) { Go.db.exercises.push(name); Go.save(); }
-      startSet(s, name);
-    }),
-    h2('Pause'),
-    row([60, 120, 180].map(sec => btn(pauseLabel(sec), () => startPause(s, sec), 'grow'))),
-    s.sets.length ? h2(`Sätze (${s.sets.length})`) : null,
-    [...s.sets].reverse().map(x => card(`${x.exercise} · ${x.reps}`, null, null,
-      del('Satz löschen', () => update({ ...s, sets: s.sets.filter(y => y !== x) })))),
-    comments(s),
-    btn('Session beenden', () => finish(s), 'primary'),
-    btn('Session verwerfen', () => ask('Alle Sätze dieser Session verwerfen?', () => update(null)), 'danger'),
-  ];
 }
 
 setInterval(() => {
   const s = current();
-  if (s?.mode !== 'pause') return;
-  const left = Math.ceil((s.pauseEnd - Date.now()) / 1000);
+  if (!s?.pauseEnd) return;
+  const left = (s.pauseEnd - Date.now()) / 1000;
+  countdown(s.pauseEnd, left);
   const node = document.getElementById('setpause');
-  countdown(s.pauseEnd, (s.pauseEnd - Date.now()) / 1000);
-  if (left > 0) { if (node) node.textContent = clock(left * 1000); return; }
+  if (left > 0) { if (node) node.textContent = pauseLeft(s); return; }
   beep(1300, true);
-  store({ ...s, mode: 'choose' }); keepAwake();
-  if (Go.tab() === 'sets') { const typing = document.activeElement?.tagName === 'TEXTAREA'; if (!typing) Go.render(); }
+  store({ ...s, pauseEnd: null }); keepAwake();
+  if (window.speechSynthesis && left > -5) {
+    const say = new SpeechSynthesisUtterance('Weiter: ' + s.exercise);
+    say.lang = 'de-DE';
+    setTimeout(() => speechSynthesis.speak(say), 600);
+  }
+  // Nicht neu zeichnen, während getippt wird (Tastatur bliebe sonst nicht offen)
+  if (Go.tab() === 'sets' && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) Go.render();
+  else if (node) node.textContent = 'Los!';
 }, 200);
