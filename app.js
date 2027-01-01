@@ -27,7 +27,7 @@ function unlockAudio() {
   audio ||= new (window.AudioContext || window.webkitAudioContext)();
   audio.resume();
 }
-const running = () => state('watch', idle()).start || state('interval', null)?.start;
+const running = () => state('watch', idle()).start || state('interval', null)?.start || state('setsession', null);
 async function keepAwake() {
   try {
     if (running() && (!wake || wake.released)) wake = await navigator.wakeLock?.request('screen');
@@ -137,19 +137,21 @@ setInterval(() => {
 
 Go.start({
   name: 'GoTimer',
-  version: '0.1.0',
-  changelog: [['0.1.0', '2027-01-01', 'Erste Version: Stoppuhr mit Runden, Intervalltimer, Sessions je Sportart.']],
-  empty: () => ({ presets: presets(), sessions: [] }),
-  testData: () => ({ presets: [preset('Test: 3 s / 2 s', 3, 3, 2, 3), ...presets()], sessions: [
+  version: '0.2.0',
+  changelog: [['0.2.0', '2027-01-01', 'Neuer Reiter „Sätze“: Wiederholungen zählen, Pausen, eigene Einheiten, Kommentar, Spracheingabe.'], ['0.1.0', '2027-01-01', 'Erste Version: Stoppuhr mit Runden, Intervalltimer, Sessions je Sportart.']],
+  empty: () => ({ presets: presets(), sessions: [], units: [], exercises: ['Klimmzüge', 'Pushups'] }),
+  testData: () => ({ exercises: ['Klimmzüge', 'Pushups', 'Dips'], units: [{ id: uid(), name: 'Test: Zug & Druck', rounds: 3, steps: parseSteps('Klimmzüge\nPushups\nPause 10') }], presets: [preset('Test: 3 s / 2 s', 3, 3, 2, 3), ...presets()], sessions: [
     ['Klettern', 5400, 1, 'Bouldern'], ['Fitness', 1800, 3, 'Ganzkörper'], ['Sonstiges', 600, 6, ''],
   ].map(([sport, seconds, ago, note]) => ({ id: uid(), sport, seconds, note, date: day(Date.now() - ago * 864e5), at: Date.now() - ago * 864e5 })) }),
   valid: d => isList(d.presets, p => isText(p.name) && [p.prep, p.work, p.rest, p.rounds].every(Number.isFinite))
-    && isList(d.sessions, s => isText(s.date) && isText(s.sport) && Number.isFinite(s.seconds)),
+    && isList(d.sessions, s => isText(s.date) && isText(s.sport) && Number.isFinite(s.seconds) && (!s.sets || isList(s.sets, x => isText(x.exercise))))
+    && isList(d.units, u => isText(u.name) && Array.isArray(u.steps)) && Array.isArray(d.exercises) && d.exercises.every(isText),
   onModeChange: () => { lastPhase = ''; keepAwake(); },
-  tabs: [['watch', '⏱️', 'Stoppuhr'], ['interval', '🔁', 'Intervall'], ['log', '📖', 'Sessions']],
+  tabs: [['watch', '⏱️', 'Stoppuhr'], ['interval', '🔁', 'Intervall'], ['sets', '💪', 'Sätze'], ['log', '📖', 'Sessions']],
   views: {
     watch: watchView,
     interval: intervalView,
+    sets: setsView,
     log: () => [
       h1('Sessions'),
       dim('Für GoClimb oder GoFit: unter „Mehr“ exportieren und dort übernehmen.'),
