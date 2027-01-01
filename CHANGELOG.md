@@ -1,5 +1,10 @@
 # Changelog GoTimer
 
+## 0.4.0 (2027-01-01)
+- Reiter „Sätze“ entfernt, das Training liegt jetzt in GoFit. Alte Daten und Sicherungen bleiben lesbar
+- „Sessions“ heisst „Verlauf“
+- Gemeinsames Design: feste Reiter mit Linien-Icons, Datum des letzten Backups in „Mehr“
+
 ## 0.3.1 (2027-01-01)
 - Flachere Reiterleiste nur mit Symbolen
 

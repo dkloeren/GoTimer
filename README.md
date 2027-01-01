@@ -1,6 +1,6 @@
 # GoTimer
 
-Stoppuhr, Intervalltimer und Sätze als statische PWA, Teil der Go-Apps. Kein Build-Schritt.
+Stoppuhr und Intervalltimer als statische PWA, Teil der Go-Apps. Kein Build-Schritt.
 
 Lokal starten: `python3 -m http.server 8321` und http://localhost:8321 öffnen.
 

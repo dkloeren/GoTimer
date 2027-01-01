@@ -1,7 +1,7 @@
 {
   "name": "GoTimer",
   "short_name": "GoTimer",
-  "description": "Stoppuhr, Intervalltimer und S\u00e4tze",
+  "description": "Stoppuhr und Intervalltimer",
   "lang": "de",
   "start_url": "./",
   "scope": "./",
