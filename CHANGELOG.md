@@ -1,5 +1,8 @@
 # Changelog GoTimer
 
+## 0.3.1 (2027-01-01)
+- Flachere Reiterleiste nur mit Symbolen
+
 ## 0.3.0 (2027-01-01)
 - Sätze auf einem Bildschirm: ein Tipp pro Satz, vorausgefüllte Anzahl, Spracheingabe speichert direkt, Pause automatisch (abschaltbar) oder von Hand, Rückgängig
 

@@ -1,0 +1,3 @@
+nav { display:flex; border-top:1px solid var(--line); padding-bottom:calc(env(safe-area-inset-bottom) * .4); }
+nav button { flex:1; background:none; border:0; color:var(--dim); font-size:0; height:36px; display:flex; align-items:center; justify-content:center; }
+nav button b { font-size:20px; line-height:1; filter:grayscale(1); opacity:.6; }

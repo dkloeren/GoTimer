@@ -145,8 +145,8 @@ setInterval(() => {
 
 Go.start({
   name: 'GoTimer',
-  version: '0.3.0',
-  changelog: [['0.3.0', '2027-01-01', 'Sätze auf einem Bildschirm: ein Tipp pro Satz, Pause automatisch oder von Hand, Rückgängig.'], ['0.2.1', '2027-01-01', 'Countdown-Töne in den letzten 3 Sekunden.'], ['0.2.0', '2027-01-01', 'Neuer Reiter „Sätze“: Wiederholungen zählen, Pausen, eigene Einheiten, Kommentar, Spracheingabe.'], ['0.1.0', '2027-01-01', 'Erste Version: Stoppuhr mit Runden, Intervalltimer, Sessions je Sportart.']],
+  version: '0.3.1',
+  changelog: [['0.3.1', '2027-01-01', 'Flachere Reiterleiste nur mit Symbolen.'], ['0.3.0', '2027-01-01', 'Sätze auf einem Bildschirm: ein Tipp pro Satz, Pause automatisch oder von Hand, Rückgängig.'], ['0.2.1', '2027-01-01', 'Countdown-Töne in den letzten 3 Sekunden.'], ['0.2.0', '2027-01-01', 'Neuer Reiter „Sätze“: Wiederholungen zählen, Pausen, eigene Einheiten, Kommentar, Spracheingabe.'], ['0.1.0', '2027-01-01', 'Erste Version: Stoppuhr mit Runden, Intervalltimer, Sessions je Sportart.']],
   empty: () => ({ presets: presets(), sessions: [], units: [], exercises: ['Klimmzüge', 'Pushups'] }),
   testData: () => ({ exercises: ['Klimmzüge', 'Pushups', 'Dips'], units: [{ id: uid(), name: 'Test: Zug & Druck', rounds: 3, steps: parseSteps('Klimmzüge\nPushups\nPause 10') }], presets: [preset('Test: 3 s / 2 s', 3, 3, 2, 3), ...presets()], sessions: [
     ['Klettern', 5400, 1, 'Bouldern'], ['Fitness', 1800, 3, 'Ganzkörper'], ['Sonstiges', 600, 6, ''],
