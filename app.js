@@ -21,6 +21,13 @@ function beep(freq, long) {
   o.connect(g).connect(audio.destination);
   o.start(); o.stop(audio.currentTime + (long ? .5 : .15));
 }
+// Kurze Töne in den letzten 3 Sekunden; beim Start eines Abschnitts noch nicht.
+let lastTick = {};
+function countdown(id, left) {
+  const sec = Math.ceil(left);
+  if (lastTick.id === id && sec < lastTick.sec && sec >= 1 && sec <= 3) beep(800);
+  lastTick = { id, sec };
+}
 // Ton muss durch ein Antippen freigeschaltet werden (iOS).
 function unlockAudio() {
   if (navigator.audioSession) navigator.audioSession.type = 'playback';
@@ -132,13 +139,14 @@ setInterval(() => {
     }
     if ($('stage')) { $('stage').className = 'stage ' + ph.cls; $('phase').textContent = ph.kind; $('round').textContent = `Runde ${ph.round}/${i.preset.rounds}`; }
   }
+  if (ph) countdown(now + i.preset.id, ph.left);
   if ($('left') && ph) $('left').textContent = clock(Math.ceil(ph.left) * 1000);
 }, 100);
 
 Go.start({
   name: 'GoTimer',
-  version: '0.2.0',
-  changelog: [['0.2.0', '2027-01-01', 'Neuer Reiter „Sätze“: Wiederholungen zählen, Pausen, eigene Einheiten, Kommentar, Spracheingabe.'], ['0.1.0', '2027-01-01', 'Erste Version: Stoppuhr mit Runden, Intervalltimer, Sessions je Sportart.']],
+  version: '0.2.1',
+  changelog: [['0.2.1', '2027-01-01', 'Countdown-Töne in den letzten 3 Sekunden.'], ['0.2.0', '2027-01-01', 'Neuer Reiter „Sätze“: Wiederholungen zählen, Pausen, eigene Einheiten, Kommentar, Spracheingabe.'], ['0.1.0', '2027-01-01', 'Erste Version: Stoppuhr mit Runden, Intervalltimer, Sessions je Sportart.']],
   empty: () => ({ presets: presets(), sessions: [], units: [], exercises: ['Klimmzüge', 'Pushups'] }),
   testData: () => ({ exercises: ['Klimmzüge', 'Pushups', 'Dips'], units: [{ id: uid(), name: 'Test: Zug & Druck', rounds: 3, steps: parseSteps('Klimmzüge\nPushups\nPause 10') }], presets: [preset('Test: 3 s / 2 s', 3, 3, 2, 3), ...presets()], sessions: [
     ['Klettern', 5400, 1, 'Bouldern'], ['Fitness', 1800, 3, 'Ganzkörper'], ['Sonstiges', 600, 6, ''],

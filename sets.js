@@ -28,7 +28,7 @@ function listen(status, onText) {
   let got = false;
   const timeout = setTimeout(() => r.abort(), 8000);
   r.onresult = e => { got = true; status.textContent = ''; onText(e.results[0][0].transcript); };
-  r.onend = () => { clearTimeout(timeout); if (!got && recognition === r && status.isConnected) fail(); };
+  r.onend = () => { clearTimeout(timeout); if (navigator.audioSession && recognition === r) navigator.audioSession.type = 'playback'; if (!got && recognition === r && status.isConnected) fail(); };
   status.textContent = 'Ich höre zu …';
   try { r.start(); } catch { fail(); }
 }
@@ -173,6 +173,7 @@ setInterval(() => {
   if (s?.mode !== 'pause') return;
   const left = Math.ceil((s.pauseEnd - Date.now()) / 1000);
   const node = document.getElementById('setpause');
+  countdown(s.pauseEnd, (s.pauseEnd - Date.now()) / 1000);
   if (left > 0) { if (node) node.textContent = clock(left * 1000); return; }
   beep(1300, true);
   store({ ...s, mode: 'choose' }); keepAwake();
