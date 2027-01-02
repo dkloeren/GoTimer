@@ -101,3 +101,7 @@ dialog.sheet .form > * { flex-shrink:0; }
 .weeks > div { display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:4px; }
 .weeks i { display:block; width:100%; border-radius:4px; background:var(--accent); }
 .weeks small { color:var(--dim); font-size:11px; }
+/* Kein Zoom: weder mit zwei Fingern noch per Doppeltipp noch beim Antippen von Feldern (unter 16 px zoomt iOS) */
+html { touch-action:pan-x pan-y; -webkit-text-size-adjust:100%; }
+textarea { font-family:inherit; }
+input, select, textarea { font-size:max(16px, 1em); }

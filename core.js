@@ -290,3 +290,5 @@ const Go = {
     if (!window.GO_ARTIFACT && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   },
 };
+// Kein Zoom mit zwei Fingern; iOS beachtet die Viewport-Angabe allein nicht immer.
+['gesturestart', 'gesturechange'].forEach(n => document.addEventListener(n, e => e.preventDefault(), { passive: false }));

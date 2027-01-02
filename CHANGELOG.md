@@ -1,5 +1,8 @@
 # Changelog GoTimer
 
+## 0.4.1 (2027-01-02)
+- Zoom abgeschaltet (zwei Finger, Doppeltipp, Antippen von Eingabefeldern)
+
 ## 0.4.0 (2027-01-01)
 - Reiter „Sätze“ entfernt, das Training liegt jetzt in GoFit. Alte Daten und Sicherungen bleiben lesbar
 - „Sessions“ heisst „Verlauf“
